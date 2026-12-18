@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HY-6111C 雙鍋電煮鍋｜互動式 3D 分件爆炸圖檢視器</title>
+  <style>
+    :root {
+      --bg: #eef2f7;
+      --panel: rgba(255, 255, 255, 0.92);
+      --panel-solid: #ffffff;
+      --border: #d8e0ec;
+      --text: #162032;
+      --muted: #5a677d;
+      --accent: #1d5bd6;
+      --accent-soft: #e8f0ff;
+      --danger: #d9483b;
+      --shadow: 0 10px 30px rgba(15, 28, 52, 0.10);
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", "Segoe UI", system-ui, sans-serif;
+      background: radial-gradient(circle at 42% 45%, #ffffff 0%, #eef2f7 68%, #dfe6f0 100%);
+      color: var(--text);
+      user-select: none;
+    }
+
+    #canvas-wrap {
+      position: fixed;
+      inset: 0;
+      right: 360px;
+      transition: right 0.25s ease;
+    }
+    body.sidebar-collapsed #canvas-wrap { right: 0; }
+    canvas { display: block; width: 100%; height: 100%; }
+
+    /* Top Header Overlay */
+    .top-bar {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: var(--panel);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 16px;
+      box-shadow: var(--shadow);
+    }
+    .badge-model {
+      background: #162032;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      padding: 4px 10px;
+      border-radius: 7px;
+      font-family: Consolas, monospace;
+    }
+    .title-group h1 {
+      font-size: 15px;
+      font-weight: 700;
+      line-height: 1.25;
+    }
+    .title-group p {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    /* Quick View Buttons */
+    .view-bar {
+      position: fixed;
+      top: 16px;
+      right: 376px;
+      z-index: 20;
+      display: flex;
+      gap: 6px;
+      background: var(--panel);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 6px;
+      box-shadow: var(--shadow);
+      transition: right 0.25s ease;
+    }
+    body.sidebar-collapsed .view-bar { right: 16px; }
+    .btn {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 11px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .btn:hover { background: #edf2fb; color: var(--accent); }
+    .btn.active { background: var(--accent); color: #fff; }
+    .btn.outline { border-color: var(--border); background: #fff; }
+    .btn.outline:hover { border-color: var(--accent); }
+
+    /* Bottom Explode Control Dock */
+    .dock {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(calc(-50% - 180px));
+      z-index: 20;
+      background: var(--panel);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 12px 18px;
+      box-shadow: var(--shadow);
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      min-width: 620px;
+      max-width: calc(100vw - 400px);
+      transition: transform 0.25s ease;
+    }
+    body.sidebar-collapsed .dock {
+      transform: translateX(-50%);
+      max-width: calc(100vw - 40px);
+    }
+    .slider-wrap {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .slider-val {
+      color: var(--accent);
+      font-family: Consolas, monospace;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+      height: 6px;
+    }
+    .divider {
+      width: 1px;
+      height: 28px;
+      background: var(--border);
+    }
+
+    /* Right BOM Sidebar */
+    .sidebar {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: 360px;
+      background: var(--panel-solid);
+      border-left: 1px solid var(--border);
+      box-shadow: -6px 0 24px rgba(15, 28, 52, 0.06);
+      z-index: 25;
+      display: flex;
+      flex-direction: column;
+      transition: transform 0.25s ease;
+    }
+    body.sidebar-collapsed .sidebar { transform: translateX(360px); }
+
+    .sidebar-head {
+      padding: 16px 18px 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .sidebar-head h2 {
+      font-size: 15px;
+      font-weight: 700;
+    }
+    .sidebar-sub {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .selected-card {
+      margin: 12px 14px 4px;
+      padding: 12px 14px;
+      background: #f5f8fd;
+      border: 1px solid #d5e2f7;
+      border-radius: 12px;
+      font-size: 12px;
+      display: none;
+    }
+    .selected-card.show { display: block; }
+    .selected-card .sc-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: #102347;
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .selected-card .sc-grid {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 4px 10px;
+      margin-top: 6px;
+      color: var(--muted);
+    }
+    .selected-card .sc-grid strong { color: var(--text); font-weight: 600; }
+    .sc-actions {
+      display: flex;
+      gap: 6px;
+      margin-top: 10px;
+    }
+
+    .bom-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px 14px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .bom-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 10px;
+      border-radius: 10px;
+      border: 1px solid #e6ecf5;
+      background: #fff;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .bom-item:hover {
+      border-color: #b7cef7;
+      background: #f8fbff;
+    }
+    .bom-item.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      box-shadow: 0 2px 10px rgba(29, 91, 214, 0.12);
+    }
+    .bom-item.dimmed { opacity: 0.45; }
+    .bom-num {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      font-family: Consolas, monospace;
+      text-shadow: 0 1px 2px rgba(0,0,0,0.35);
+      border: 1.5px solid rgba(255,255,255,0.8);
+      box-shadow: 0 1px 4px rgba(0,0,0,0.18);
+    }
+    .bom-info { flex: 1; min-width: 0; }
+    .bom-name {
+      font-size: 13px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .bom-meta {
+      font-size: 11px;
+      color: var(--muted);
+      display: flex;
+      gap: 8px;
+      margin-top: 1px;
+      font-family: Consolas, "Microsoft JhengHei", monospace;
+    }
+    .eye-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      border: 1px solid transparent;
+      background: transparent;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .eye-btn:hover { background: #e9effa; color: var(--text); }
+
+    /* 3D Floating Callout Labels */
+    #labels-layer {
+      position: fixed;
+      inset: 0;
+      right: 360px;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 10;
+    }
+    body.sidebar-collapsed #labels-layer { right: 0; }
+    .callout-pin {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      background: rgba(22, 32, 50, 0.88);
+      color: #fff;
+      padding: 3px 8px 3px 4px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+      border: 1px solid rgba(255,255,255,0.28);
+      box-shadow: 0 3px 10px rgba(0,0,0,0.18);
+      pointer-events: auto;
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.12s ease;
+    }
+    .callout-pin:hover, .callout-pin.active {
+      background: var(--accent);
+      transform: translate(-50%, -50%) scale(1.08);
+      z-index: 15;
+    }
+    .callout-dot {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: 700;
+      font-family: Consolas, monospace;
+      color: #fff;
+      border: 1px solid rgba(255,255,255,0.7);
+    }
+
+    .hint-toast {
+      position: fixed;
+      bottom: 92px;
+      left: 20px;
+      z-index: 15;
+      background: rgba(22, 32, 50, 0.78);
+      color: #fff;
+      font-size: 11.5px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      pointer-events: none;
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+  <div id="labels-layer"></div>
+
+  <div class="top-bar">
+    <span class="badge-model">HY-6111C_ASM</span>
+    <div class="title-group">
+      <h1>階梯式雙鍋電煮鍋｜3D 分件爆炸圖</h1>
+      <p>共 13 種零件（24 個組裝件）｜支援滑桿展開、360° 旋轉與零件獨立檢視</p>
+    </div>
+  </div>
+
+  <div class="view-bar">
+    <button class="btn" data-view="iso">等角</button>
+    <button class="btn" data-view="front">正視</button>
+    <button class="btn" data-view="side">側視</button>
+    <button class="btn" data-view="top">俯視</button>
+    <a class="btn outline" href="hy-6111-exploded-labeled.png" target="_blank" style="text-decoration:none">📐 標註海報</a>
+    <a class="btn outline" href="hy-6111-parts-catalog.png" target="_blank" style="text-decoration:none">🗂 分件圖錄</a>
+    <button class="btn outline" id="btn-shot">📷 截圖 PNG</button>
+    <button class="btn outline" id="btn-toggle-sidebar">☰ 清單</button>
+  </div>
+
+  <div class="hint-toast">左鍵旋轉 ｜ 右鍵平移 ｜ 滾輪縮放 ｜ 點選零件可高亮與檢視規格</div>
+
+  <div class="dock">
+    <button class="btn outline" id="btn-assemble">組裝 0%</button>
+    <button class="btn active" id="btn-explode">爆炸 100%</button>
+    <button class="btn outline" id="btn-play">▶ 自動動畫</button>
+    <div class="slider-wrap">
+      <div class="slider-head">
+        <span>爆炸展開比例</span>
+        <span class="slider-val" id="explode-pct">100%</span>
+      </div>
+      <input type="range" id="explode-slider" min="0" max="100" value="100" step="1" />
+    </div>
+    <div class="divider"></div>
+    <button class="btn active" id="btn-guides">虛線</button>
+    <button class="btn active" id="btn-labels">標籤</button>
+    <button class="btn outline" id="btn-xray">外殼透視</button>
+  </div>
+
+  <aside class="sidebar">
+    <div class="sidebar-head">
+      <div>
+        <h2>BOM 分件明細清單</h2>
+        <div class="sidebar-sub">點擊高亮對應組件，可單獨隱藏或孤立</div>
+      </div>
+      <button class="btn outline" id="btn-show-all">全部顯示</button>
+    </div>
+
+    <div class="selected-card" id="selected-card">
+      <div class="sc-title" id="sc-title"></div>
+      <div class="sc-grid" id="sc-grid"></div>
+      <div class="sc-actions">
+        <button class="btn outline" id="btn-isolate">只看此零件</button>
+        <button class="btn outline" id="btn-hide-sel">隱藏／顯示</button>
+        <button class="btn outline" id="btn-clear-sel">取消選取</button>
+      </div>
+    </div>
+
+    <div class="bom-list" id="bom-list"></div>
+  </aside>
+
+  <script src="model_data.js"></script>
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+    const DATA = window.HY6111_DATA;
+    if (!DATA || !DATA.parts) {
+      document.body.innerHTML = '<div style="padding:40px;font-size:16px">找不到 model_data.js，請確認此檔案與 model_data.js 位於同一資料夾。</div>';
+      throw new Error('Missing model_data.js');
+    }
+
+    const wrap = document.getElementById('canvas-wrap');
+    const labelsLayer = document.getElementById('labels-layer');
+
+    // Scene, Renderer, Studio PMREM Environment
+    const scene = new THREE.Scene();
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    wrap.appendChild(renderer.domElement);
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+    const camera = new THREE.PerspectiveCamera(36, wrap.clientWidth / wrap.clientHeight, 1, 8000);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.07;
+    controls.minDistance = 120;
+    controls.maxDistance = 3000;
+
+    // Studio 3-point lights
+    scene.add(new THREE.AmbientLight(0xffffff, 0.45));
+    const keyLight = new THREE.DirectionalLight(0xfffaf2, 1.35);
+    keyLight.position.set(550, 750, 620);
+    keyLight.castShadow = true;
+    scene.add(keyLight);
+
+    const fillLight = new THREE.DirectionalLight(0xeef5ff, 0.75);
+    fillLight.position.set(-600, 350, 400);
+    scene.add(fillLight);
+
+    const rimLight = new THREE.DirectionalLight(0xffffff, 0.85);
+    rimLight.position.set(-150, 600, -700);
+    scene.add(rimLight);
+
+    // Root container: convert STEP Z-up / -Y-front -> Three.js Y-up / +Z-front
+    const cadRoot = new THREE.Group();
+    cadRoot.rotation.x = -Math.PI / 2;
+    scene.add(cadRoot);
+
+    function b64ToBytes(b64) {
+      const bin = atob(b64);
+      const len = bin.length;
+      const bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+      return bytes;
+    }
+
+    // Group metadata by BOM No
+    const bomGroups = new Map();
+    const meshRecords = []; // { mesh, part, basePos, explodeVec, mat }
+
+    for (const p of DATA.parts) {
+      const posBytes = b64ToBytes(p.pos_b64);
+      const idxBytes = b64ToBytes(p.idx_b64);
+      const posArr = new Float32Array(posBytes.buffer);
+      const idxArr = p.u16 ? new Uint16Array(idxBytes.buffer) : new Uint32Array(idxBytes.buffer);
+
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+      geom.setIndex(new THREE.BufferAttribute(idxArr, 1));
+      geom.computeVertexNormals();
+
+      const mat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(p.color_hex),
+        metalness: p.metallic,
+        roughness: p.roughness,
+        side: THREE.DoubleSide,
+      });
+
+      const mesh = new THREE.Mesh(geom, mat);
+      mesh.userData = { bom_no: p.bom_no, part: p };
+      cadRoot.add(mesh);
+
+      const rec = {
+        mesh,
+        part: p,
+        explode: new THREE.Vector3(p.explode[0], p.explode[1], p.explode[2]),
+        mat,
+      };
+      meshRecords.push(rec);
+
+      if (!bomGroups.has(p.bom_no)) {
+        bomGroups.set(p.bom_no, {
+          bom_no: p.bom_no,
+          part_name: p.part_name,
+          zh_name: p.zh_name,
+          en_name: p.en_name,
+          layer: p.layer,
+          material_desc: p.material_desc,
+          size: p.size,
+          color_hex: p.color_hex,
+          visible: true,
+          records: [],
+        });
+      }
+      bomGroups.get(p.bom_no).records.push(rec);
+    }
+
+    // Dashed explosion guide lines (in STEP coordinates inside cadRoot)
+    const guidesGroup = new THREE.Group();
+    cadRoot.add(guidesGroup);
+
+    const guideDefs = [
+      [[0, 56, 560], [0, 56, 785]],
+      [[0, 0, -90], [0, 0, 540]],
+      [[-62.5, -112, -97.8], [-62.5, -340, -97.8]],
+      [[ 62.5, -112, -97.8], [ 62.5, -340, -97.8]],
+      [[-35.5, -110, -109.5], [-35.5, -245, -109.5]],
+      [[ 35.5, -110, -109.5], [ 35.5, -245, -109.5]],
+    ];
+    const guideMat = new THREE.LineDashedMaterial({
+      color: 0x4b6487,
+      dashSize: 8,
+      gapSize: 6,
+      transparent: true,
+      opacity: 0.75,
+    });
+    for (const [a, b] of guideDefs) {
+      const g = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(...a),
+        new THREE.Vector3(...b),
+      ]);
+      const line = new THREE.Line(g, guideMat);
+      line.computeLineDistances();
+      guidesGroup.add(line);
+    }
+
+    // State
+    let explodeFactor = 1.0;
+    let isPlaying = false;
+    let playDir = -1;
+    let showGuides = true;
+    let showLabels = true;
+    let xrayMode = false;
+    let selectedBom = null;
+
+    // Build BOM sidebar & floating 3D callout pins
+    const bomListEl = document.getElementById('bom-list');
+    const sortedBoms = Array.from(bomGroups.values()).sort((a, b) => a.bom_no - b.bom_no);
+    const pinMap = new Map();
+
+    // Pick clearest representative instance for each BOM's floating label
+    const preferredIdx = { 1:22, 2:21, 3:20, 4:2, 5:11, 6:7, 7:3, 8:23, 9:1, 10:19, 11:17, 12:15, 13:14 };
+
+    for (const g of sortedBoms) {
+      const item = document.createElement('div');
+      item.className = 'bom-item';
+      item.dataset.bom = g.bom_no;
+      item.innerHTML = `
+        <div class="bom-num" style="background:${g.color_hex}">${String(g.bom_no).padStart(2, '0')}</div>
+        <div class="bom-info">
+          <div class="bom-name">${g.zh_name}</div>
+          <div class="bom-meta">
+            <span>${g.part_name}</span>
+            <span>×${g.records.length}</span>
+            <span>${g.layer}</span>
+          </div>
+        </div>
+        <button class="eye-btn" title="切換顯示／隱藏" data-eye="${g.bom_no}">👁</button>
+      `;
+      item.addEventListener('click', (e) => {
+        if (e.target.closest('.eye-btn')) return;
+        selectBom(selectedBom === g.bom_no ? null : g.bom_no);
+      });
+      item.querySelector('.eye-btn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleBomVisibility(g.bom_no);
+      });
+      bomListEl.appendChild(item);
+
+      // Floating 3D Pin
+      const pin = document.createElement('div');
+      pin.className = 'callout-pin';
+      pin.innerHTML = `<span class="callout-dot" style="background:${g.color_hex}">${String(g.bom_no).padStart(2, '0')}</span><span>${g.zh_name.split('（')[0]}</span>`;
+      pin.addEventListener('click', () => selectBom(selectedBom === g.bom_no ? null : g.bom_no));
+      labelsLayer.appendChild(pin);
+      const repRec = g.records.find(r => r.part.idx === preferredIdx[g.bom_no]) || g.records[0];
+      pinMap.set(g.bom_no, { el: pin, rec: repRec });
+    }
+
+    function applyExplode(t) {
+      explodeFactor = Math.max(0, Math.min(1, t));
+      for (const rec of meshRecords) {
+        rec.mesh.position.copy(rec.explode).multiplyScalar(explodeFactor);
+      }
+      guidesGroup.visible = showGuides && explodeFactor > 0.08;
+      document.getElementById('explode-slider').value = Math.round(explodeFactor * 100);
+      document.getElementById('explode-pct').textContent = `${Math.round(explodeFactor * 100)}%`;
+      document.getElementById('btn-assemble').classList.toggle('active', explodeFactor < 0.01);
+      document.getElementById('btn-explode').classList.toggle('active', explodeFactor > 0.99);
+    }
+
+    function refreshMaterials() {
+      for (const g of sortedBoms) {
+        const isSel = selectedBom === g.bom_no;
+        const isOtherDimmed = selectedBom !== null && !isSel;
+        const isShellXray = xrayMode && (g.bom_no === 9 || g.bom_no === 4 || g.bom_no === 2);
+
+        for (const rec of g.records) {
+          rec.mesh.visible = g.visible;
+          const m = rec.mat;
+          if (isSel) {
+            m.emissive.setHex(0x1d5bd6);
+            m.emissiveIntensity = 0.28;
+            m.transparent = false;
+            m.opacity = 1.0;
+          } else if (isOtherDimmed) {
+            m.emissive.setHex(0x000000);
+            m.emissiveIntensity = 0;
+            m.transparent = true;
+            m.opacity = 0.22;
+          } else if (isShellXray) {
+            m.emissive.setHex(0x000000);
+            m.emissiveIntensity = 0;
+            m.transparent = true;
+            m.opacity = 0.28;
+          } else {
+            m.emissive.setHex(0x000000);
+            m.emissiveIntensity = 0;
+            m.transparent = false;
+            m.opacity = 1.0;
+          }
+          m.depthWrite = !m.transparent || m.opacity > 0.8;
+          m.needsUpdate = true;
+        }
+
+        const itemEl = bomListEl.querySelector(`.bom-item[data-bom="${g.bom_no}"]`);
+        if (itemEl) {
+          itemEl.classList.toggle('active', isSel);
+          itemEl.classList.toggle('dimmed', !g.visible);
+          itemEl.querySelector('.eye-btn').textContent = g.visible ? '👁' : '🚫';
+        }
+        const pinObj = pinMap.get(g.bom_no);
+        if (pinObj) {
+          pinObj.el.classList.toggle('active', isSel);
+        }
+      }
+    }
+
+    function selectBom(bomNo) {
+      selectedBom = bomNo;
+      const card = document.getElementById('selected-card');
+      if (bomNo === null) {
+        card.classList.remove('show');
+      } else {
+        const g = bomGroups.get(bomNo);
+        card.classList.add('show');
+        document.getElementById('sc-title').innerHTML = `<span class="bom-num" style="background:${g.color_hex};width:22px;height:22px;font-size:11px">${String(g.bom_no).padStart(2,'0')}</span> ${g.zh_name}`;
+        document.getElementById('sc-grid').innerHTML = `
+          <span>原廠料號</span><strong>${g.part_name}</strong>
+          <span>裝配層級</span><strong>${g.layer}</strong>
+          <span>組裝數量</span><strong>${g.records.length} 件</strong>
+          <span>單件尺寸</span><strong>${g.size[0]} × ${g.size[1]} × ${g.size[2]} mm</strong>
+          <span>材質參考</span><strong>${g.material_desc}</strong>
+        `;
+      }
+      refreshMaterials();
+    }
+
+    function toggleBomVisibility(bomNo) {
+      const g = bomGroups.get(bomNo);
+      if (!g) return;
+      g.visible = !g.visible;
+      refreshMaterials();
+    }
+
+    function setCameraView(mode) {
+      const target = new THREE.Vector3(0, 310 * explodeFactor - 40, 55 * explodeFactor);
+      controls.target.copy(target);
+      const d = explodeFactor > 0.4 ? 1480 : 520;
+      if (mode === 'iso') {
+        camera.position.set(target.x + d * 0.58, target.y + d * 0.34, target.z + d * 0.78);
+      } else if (mode === 'front') {
+        camera.position.set(target.x, target.y + 40, target.z + d * 1.05);
+      } else if (mode === 'side') {
+        camera.position.set(target.x + d * 1.05, target.y + 40, target.z);
+      } else if (mode === 'top') {
+        camera.position.set(target.x, target.y + d * 1.15, target.z + 60);
+      }
+      controls.update();
+    }
+
+    // Raycasting for clicking 3D parts
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let downPos = { x: 0, y: 0 };
+    renderer.domElement.addEventListener('pointerdown', (e) => { downPos = { x: e.clientX, y: e.clientY }; });
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 5) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const visibleMeshes = meshRecords.filter(r => r.mesh.visible).map(r => r.mesh);
+      const hits = raycaster.intersectObjects(visibleMeshes, false);
+      if (hits.length > 0) {
+        const bno = hits[0].object.userData.bom_no;
+        selectBom(selectedBom === bno ? null : bno);
+      } else {
+        selectBom(null);
+      }
+    });
+
+    // UI Controls
+    document.getElementById('explode-slider').addEventListener('input', (e) => {
+      isPlaying = false;
+      document.getElementById('btn-play').textContent = '▶ 自動動畫';
+      applyExplode(Number(e.target.value) / 100);
+    });
+    document.getElementById('btn-assemble').addEventListener('click', () => {
+      isPlaying = false;
+      document.getElementById('btn-play').textContent = '▶ 自動動畫';
+      applyExplode(0);
+      setCameraView('iso');
+    });
+    document.getElementById('btn-explode').addEventListener('click', () => {
+      isPlaying = false;
+      document.getElementById('btn-play').textContent = '▶ 自動動畫';
+      applyExplode(1);
+      setCameraView('iso');
+    });
+    document.getElementById('btn-play').addEventListener('click', () => {
+      isPlaying = !isPlaying;
+      document.getElementById('btn-play').textContent = isPlaying ? '⏸ 暫停動畫' : '▶ 自動動畫';
+    });
+    document.getElementById('btn-guides').addEventListener('click', (e) => {
+      showGuides = !showGuides;
+      e.target.classList.toggle('active', showGuides);
+      guidesGroup.visible = showGuides && explodeFactor > 0.08;
+    });
+    document.getElementById('btn-labels').addEventListener('click', (e) => {
+      showLabels = !showLabels;
+      e.target.classList.toggle('active', showLabels);
+      labelsLayer.style.display = showLabels ? 'block' : 'none';
+    });
+    document.getElementById('btn-xray').addEventListener('click', (e) => {
+      xrayMode = !xrayMode;
+      e.target.classList.toggle('active', xrayMode);
+      refreshMaterials();
+    });
+    document.getElementById('btn-show-all').addEventListener('click', () => {
+      for (const g of sortedBoms) g.visible = true;
+      selectBom(null);
+    });
+    document.getElementById('btn-isolate').addEventListener('click', () => {
+      if (selectedBom === null) return;
+      for (const g of sortedBoms) g.visible = (g.bom_no === selectedBom);
+      refreshMaterials();
+    });
+    document.getElementById('btn-hide-sel').addEventListener('click', () => {
+      if (selectedBom !== null) toggleBomVisibility(selectedBom);
+    });
+    document.getElementById('btn-clear-sel').addEventListener('click', () => selectBom(null));
+    document.getElementById('btn-toggle-sidebar').addEventListener('click', () => {
+      document.body.classList.toggle('sidebar-collapsed');
+      setTimeout(onResize, 260);
+    });
+    document.querySelectorAll('[data-view]').forEach(btn => {
+      btn.addEventListener('click', () => setCameraView(btn.dataset.view));
+    });
+    document.getElementById('btn-shot').addEventListener('click', () => {
+      renderer.render(scene, camera);
+      const a = document.createElement('a');
+      a.download = `HY-6111C-exploded-${Math.round(explodeFactor*100)}pct.png`;
+      a.href = renderer.domElement.toDataURL('image/png');
+      a.click();
+    });
+
+    function onResize() {
+      const w = wrap.clientWidth;
+      const h = wrap.clientHeight;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    }
+    window.addEventListener('resize', onResize);
+
+    // Update 3D floating pins
+    const tmpVec = new THREE.Vector3();
+    function updateLabels() {
+      if (!showLabels) return;
+      const w = wrap.clientWidth;
+      const h = wrap.clientHeight;
+      for (const [bomNo, obj] of pinMap.entries()) {
+        const g = bomGroups.get(bomNo);
+        if (!g.visible || explodeFactor < 0.15) {
+          obj.el.style.display = 'none';
+          continue;
+        }
+        const p = obj.rec.part;
+        // Anchor near right edge of part in STEP local coords
+        const ax = p.bbox[3] * 0.78 + p.center[0] * 0.22 + p.explode[0] * explodeFactor;
+        const ay = p.center[1] + p.explode[1] * explodeFactor;
+        const az = p.center[2] + p.explode[2] * explodeFactor;
+        tmpVec.set(ax, ay, az);
+        cadRoot.localToWorld(tmpVec);
+        tmpVec.project(camera);
+        if (tmpVec.z > 1) {
+          obj.el.style.display = 'none';
+          continue;
+        }
+        const sx = (tmpVec.x * 0.5 + 0.5) * w;
+        const sy = (-tmpVec.y * 0.5 + 0.5) * h;
+        obj.el.style.display = 'flex';
+        obj.el.style.left = `${sx}px`;
+        obj.el.style.top = `${sy}px`;
+      }
+    }
+
+    // Init
+    applyExplode(1.0);
+    setCameraView('iso');
+    refreshMaterials();
+
+    let lastTime = performance.now();
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+      if (isPlaying) {
+        let next = explodeFactor + playDir * dt * 0.42;
+        if (next <= 0) { next = 0; playDir = 1; }
+        else if (next >= 1) { next = 1; playDir = -1; }
+        applyExplode(next);
+      }
+      controls.update();
+      renderer.render(scene, camera);
+      updateLabels();
+    }
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
